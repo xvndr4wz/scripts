@@ -3435,7 +3435,7 @@ local frame = New(
 { Size = UDim2.new(0, thickness, 1, 0), BackgroundTransparency = 1, Position = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(1, 0), Parent = parent, ZIndex = 999, Active = true }
 )
 local roundFrame =
-Creator.NewRoundFrame(thickness / 2, "Squircle", { Size = UDim2.new(1, 0, 0, 0), ImageTransparency = 0.85, ThemeTag = { ImageColor3 = "Text" }, Parent = frame })
+Creator.NewRoundFrame(thickness / 2, "Squircle", { Size = UDim2.new(1, 0, 0, 0), ImageTransparency = 1, ThemeTag = { ImageColor3 = "Text" }, Parent = frame })
 local frame2 = New(
 "Frame",
 {
@@ -3471,6 +3471,22 @@ roundFrame.Position = UDim2.new(0, 0, 0, 0)
 end
 end
 
+local lastScroll = 0
+local isShown = false
+local function ShowWhileScrolling()
+lastScroll = os.clock()
+if isShown then return end
+isShown = true
+Creator.Tween(roundFrame, 0.15, { ImageTransparency = 0.6 }):Play()
+task.spawn(function()
+while isDragging or os.clock() - lastScroll < 0.8 do
+task.wait(0.2)
+end
+isShown = false
+Creator.Tween(roundFrame, 0.4, { ImageTransparency = 1 }):Play()
+end)
+end
+
 local function StopDrag()
 if window.CurrentInput == inputId then window.CurrentInput = nil end
 isDragging = false
@@ -3485,6 +3501,7 @@ if isDragging then return end
 if window.CurrentInput and window.CurrentInput ~= inputId then return end
 window.CurrentInput = inputId
 isDragging = true
+ShowWhileScrolling()
 scrollFrame.ScrollingEnabled = false
 local positionY = input.Position.Y
 local canvasPositionY = scrollFrame.CanvasPosition.Y
@@ -3515,6 +3532,7 @@ Creator.AddSignal(scrollFrame:GetPropertyChangedSignal("AbsoluteWindowSize"), Up
 Creator.AddSignal(scrollFrame:GetPropertyChangedSignal("AbsoluteCanvasSize"), UpdateVisuals)
 Creator.AddSignal(scrollFrame:GetPropertyChangedSignal("CanvasPosition"), UpdateVisuals)
 UpdateVisuals()
+Creator.AddSignal(scrollFrame:GetPropertyChangedSignal("CanvasPosition"), ShowWhileScrolling)
 return frame
 end
 
@@ -8700,7 +8718,7 @@ if not tabElement.Locked then TabManager:SelectTab(tabCount) end
 end)
 
 if Window.ScrollBarEnabled then
-NewScrollSlider(tabElement.UIElements.ContainerFrame, tabElement.UIElements.ContainerFrameCanvas.ScrollSliderHolder, Window, 4, WindUI)
+NewScrollSlider(tabElement.UIElements.ContainerFrame, tabElement.UIElements.ContainerFrameCanvas.ScrollSliderHolder, Window, 3, WindUI)
 end
 local descLabel
 local thread
@@ -9495,7 +9513,7 @@ ElementsRadius = config.ElementsRadius,
 Radius = config.Radius or 16,
 Transparent = config.Transparent or false,
 HideSearchBar = config.HideSearchBar ~= false,
-ScrollBarEnabled = config.ScrollBarEnabled or false,
+ScrollBarEnabled = config.ScrollBarEnabled ~= false,
 SideBarWidth = config.SideBarWidth or 200,
 Acrylic = config.Acrylic or false,
 NewElements = config.NewElements or false,
@@ -9645,7 +9663,7 @@ AnchorPoint = Vector2.new(0, 1),
 window.UIElements.SideBar,
 }
 )
-if window.ScrollBarEnabled then NewScrollSlider(window.UIElements.SideBar, window.UIElements.SideBarContainer.Content, window, 3, config.WindUI) end
+if window.ScrollBarEnabled then NewScrollSlider(window.UIElements.SideBar, window.UIElements.SideBarContainer.Content, window, 2, config.WindUI) end
 window.UIElements.MainBar = New(
 "Frame",
 {
