@@ -400,6 +400,10 @@ Color=typeof(colorValue)=="Color3"and colorValue,
 end
 
 local iconData=IconLibrary.Icon2(iconLibraryData.Icon,iconLibraryData.Type)
+if not iconData then
+warn("[ WindUI ] Icon not found: "..tostring(iconLibraryData.Icon))
+iconData={"",{ImageRectSize=Vector2.new(0,0),ImageRectPosition=Vector2.new(0,0)}}
+end
 local foundAt=typeof(iconData)=="string"and string.find(iconData,"rbxassetid://")
 
 if IconLibrary.New then
@@ -413,8 +417,8 @@ ThemeTag=colorParts[1].ThemeTag and{
 ImageColor3=colorParts[1].ThemeTag,
 },
 Image=foundAt and iconData or iconData[1],
-ImageRectSize=foundAt and nil or iconData[2].ImageRectSize,
-ImageRectOffset=foundAt and nil or iconData[2].ImageRectPosition,
+ImageRectSize=not foundAt and iconData[2].ImageRectSize or Vector2.new(0,0),
+ImageRectOffset=not foundAt and iconData[2].ImageRectPosition or Vector2.new(0,0),
 })
 
 if not foundAt and iconData[2].Parts then
@@ -443,14 +447,14 @@ imageLabel.Size=iconLibraryData.Size
 imageLabel.BackgroundTransparency=1
 imageLabel.ImageColor3=colorParts[1].Color
 imageLabel.Image=foundAt and iconData or iconData[1]
-imageLabel.ImageRectSize=foundAt and nil or iconData[2].ImageRectSize
-imageLabel.ImageRectOffset=foundAt and nil or iconData[2].ImageRectPosition
+imageLabel.ImageRectSize=not foundAt and iconData[2].ImageRectSize or Vector2.new(0,0)
+imageLabel.ImageRectOffset=not foundAt and iconData[2].ImageRectPosition or Vector2.new(0,0)
 
 if not foundAt and iconData[2].Parts then
 for key,part in next,iconData[2].Parts do
 local partIcon=IconLibrary.Icon(part,iconLibraryData.Type)
 
-local imageLabel2=Instance.New"ImageLabel"
+local imageLabel2=Instance.new"ImageLabel"
 imageLabel2.Size=UDim2.new(1,0,1,0)
 imageLabel2.BackgroundTransparency=1
 imageLabel2.ImageColor3=colorParts[1+key].Color
@@ -1818,6 +1822,7 @@ return NotificationManager2
 end
 
 return NotificationManager end function Modules.PlatoboostService()
+local cacheLink
 
 local MOD32 = 4294967296
 
@@ -2522,6 +2527,7 @@ Copy=copy,
 end
 
 return getHwid end function Modules.PandaService()
+local ValidateKey,GetKeyLink,CopyLink
 
 local PandaService={}
 
@@ -2598,13 +2604,14 @@ Copy=CopyLink,
 end
 
 return PandaService end function Modules.LuarmorService()
+local ValidateKey,CopyLink
 
 local LuarmorService={}
 
 function LuarmorService.New(scriptId,scriptId2)
 local libraryUrl="https://sdkapi-public.luarmor.net/library.lua"
 
-local luarmorApi=loadstring(game.HttpGet and game:HttpGet(libraryUrl)or HttpService:GetAsync(libraryUrl))()
+local luarmorApi=loadstring(game.HttpGet and game:HttpGet(libraryUrl)or HttpServiceObject:GetAsync(libraryUrl))()
 local setclipboardFunction=setclipboard or toclipboard
 
 luarmorApi.script_id=scriptId
@@ -2638,6 +2645,16 @@ return LuarmorService end function Modules.JunkieService()
 local JunkieService={}
 
 function JunkieService.New(serviceid,apikey,provider)
+local JunkieProtected=JunkieProtected or(getgenv and getgenv().JunkieProtected)
+if not JunkieProtected then
+warn"[ WindUI ] Junkie SDK (JunkieProtected) is not loaded"
+return{
+Verify=function()
+return false,"Junkie SDK is not loaded."
+end,
+Copy=function()end,
+}
+end
 JunkieProtected.API_KEY=apikey
 JunkieProtected.PROVIDER=provider
 JunkieProtected.SERVICE_ID=serviceid
@@ -2658,7 +2675,6 @@ end
 local validation=JunkieProtected.ValidateKey{Key=key}
 if validation=="valid"then
 print"Key is valid! Starting script..."
-load()
 if _G.JD_IsPremium then
 print"Premium user detected!"
 else
@@ -3456,8 +3472,8 @@ service2.Type=serviceEntry.Type
 table.insert(services,service2)
 
 local iconImage3=Creator.Image(
-serviceEntry.Icon or service.Icon or Icons[serviceEntry.Type]or"user",
-serviceEntry.Icon or service.Icon or Icons[serviceEntry.Type]or"user",
+serviceEntry.Icon or service.Icon or"user",
+serviceEntry.Icon or service.Icon or"user",
 0,
 "Temp",
 "KeySystem",
@@ -5507,9 +5523,6 @@ OpenButton2:SetIcon(info.Icon)
 end
 
 frame3.UIStroke.UIGradient.Color=info.Color
-if Glow then
-Glow.UIGradient.Color=info.Color
-end
 
 frame3.UICorner.CornerRadius=info.CornerRadius
 frame3.TextButton.UICorner.CornerRadius=UDim.new(info.CornerRadius.Scale,info.CornerRadius.Offset-4)
@@ -11346,6 +11359,7 @@ end
 end
 end,
 }end function Modules.TabManager()
+local Window,WindUI
 
 local Players=game:GetService"Players"
 
@@ -11495,7 +11509,7 @@ tabElement.Icon..":"..tabElement.Title,
 0,
 Window.Folder,
 tabElement.__type,
-tabElement.IconColor and false or true,
+not tabElement.IconColor,
 tabElement.IconThemed,
 "TabIcon"
 )
@@ -12613,6 +12627,7 @@ return SearchBar2
 end
 
 return SearchBar end function Modules.Window()
+local createAuthor,isResizing,initialSize,initialInputPosition,onDoubleClick
 
 local currentCamera=workspace.CurrentCamera
 
@@ -14090,7 +14105,8 @@ function window.SetCurrentConfig(self,currentConfig)
 window.CurrentConfig=currentConfig
 end
 
-do
+local lastAutoScale
+local function ApplyAutoScale()
 local margin=40
 local viewportSize=currentCamera.ViewportSize
 local vector=Vector2.new(window.Size.X.Offset,window.Size.Y.Offset)
@@ -14112,11 +14128,18 @@ local clampValue=math.clamp(minValue,minScale,maxScale)
 local uiScale=window:GetUIScale()or 1
 local epsilon=0.05
 
-if math.abs(clampValue-uiScale)>epsilon then
+if math.abs(clampValue-uiScale)>epsilon
+and(not lastAutoScale or math.abs(uiScale-lastAutoScale)<=epsilon)then
 window:SetUIScale(clampValue)
+lastAutoScale=clampValue
+end
+lastAutoScale=lastAutoScale or uiScale
 end
 end
-end
+ApplyAutoScale()
+
+local activeCamera=safeCloneref(game:GetService"Workspace").CurrentCamera
+Creator.AddSignal(activeCamera:GetPropertyChangedSignal"ViewportSize",ApplyAutoScale)
 
 if window.OpenButtonMain and window.OpenButtonMain.Button then
 Creator.AddSignal(window.OpenButtonMain.Button.TextButton.MouseButton1Click,function()
@@ -14669,7 +14692,16 @@ local acrylic=Modules.load"Acrylic"
 
 local protectguiFunction=protectgui or(syn and syn.protect_gui)or function()end
 
-local gethuiRef=gethui and gethui()or(CoreGui or localPlayer:WaitForChild"PlayerGui")
+local gethuiRef
+if gethui then
+gethuiRef=gethui()
+elseif RunService:IsStudio()or not CoreGui then
+gethuiRef=localPlayer:WaitForChild"PlayerGui"
+else
+gethuiRef=CoreGui
+end
+
+local TOP_DISPLAY_ORDER=2147483600
 
 local uiScale=New("UIScale",{
 Scale=windUI.UIScale,
@@ -14682,7 +14714,7 @@ Name="WindUI",
 Parent=gethuiRef,
 IgnoreGuiInset=true,
 ScreenInsets="None",
-DisplayOrder=-99999,
+DisplayOrder=TOP_DISPLAY_ORDER,
 },{
 
 New("Folder",{
@@ -14704,16 +14736,19 @@ windUI.NotificationGui=New("ScreenGui",{
 Name="WindUI/Notifications",
 Parent=gethuiRef,
 IgnoreGuiInset=true,
+DisplayOrder=TOP_DISPLAY_ORDER+2,
 })
 windUI.DropdownGui=New("ScreenGui",{
 Name="WindUI/Dropdowns",
 Parent=gethuiRef,
 IgnoreGuiInset=true,
+DisplayOrder=TOP_DISPLAY_ORDER+1,
 })
 windUI.TooltipGui=New("ScreenGui",{
 Name="WindUI/Tooltips",
 Parent=gethuiRef,
 IgnoreGuiInset=true,
+DisplayOrder=TOP_DISPLAY_ORDER+3,
 })
 protectguiFunction(windUI.ScreenGui)
 protectguiFunction(windUI.NotificationGui)
@@ -14881,7 +14916,7 @@ makefolder"WindUI"
 end
 if config.Folder then
 makefolder(config.Folder)
-else
+elseif config.Title then
 makefolder(config.Title)
 end
 end
