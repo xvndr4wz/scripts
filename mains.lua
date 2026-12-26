@@ -402,6 +402,7 @@ Theme = nil,
 Themes = nil,
 Icons = iconLibrary,
 Signals = {},
+Threads = {},
 Objects = {},
 LocalizationObjects = {},
 UIScale = 1,
@@ -457,7 +458,11 @@ end
 
 function Creator.SafeCallback(callback, ...)
 if not callback then return end
+local thread = coroutine.running()
+local previous = Creator.Threads[thread]
+Creator.Threads[thread] = true
 local success, success2 = pcall(callback, ...)
+Creator.Threads[thread] = previous
 if not success then
 if renderSignal and renderSignal.Window and renderSignal.Window.Debug then
 local foundAt, foundAt2 = success2:find(":%d+: ")
@@ -867,7 +872,7 @@ if onDragChanged and typeof(onDragChanged) == "function" then onDragChanged(true
 end
 end)
 end
-UserInputService.InputChanged:Connect(function(input2)
+Creator.AddSignal(UserInputService.InputChanged, function(input2)
 if not isDragging then return end
 if renderSignal.CurrentInput and renderSignal.CurrentInput ~= guid then return end
 if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -877,7 +882,7 @@ if input2 == input then update(input2) end
 end
 end)
 
-UserInputService.InputEnded:Connect(function(input2)
+Creator.AddSignal(UserInputService.InputEnded, function(input2)
 if not isDragging or renderSignal.CurrentInput ~= guid then return end
 if input2 == input or (input.UserInputType == Enum.UserInputType.MouseButton1 and input2.UserInputType == Enum.UserInputType.MouseButton1) then
 renderSignal.CurrentInput = nil
@@ -2727,6 +2732,7 @@ local Creator = Modules.load("Creator")
 local New = Creator.New
 local unpacked, unpacked2 = unpack(Modules.load("AcrylicUtils"))
 local folder = Instance.new("Folder", safeCloneref(game:GetService("Workspace")).CurrentCamera)
+Creator.AcrylicFolder = folder
 local function createAcrylic()
 local bodyFrame = New(
 "Part",
@@ -3505,7 +3511,7 @@ ShowWhileScrolling()
 scrollFrame.ScrollingEnabled = false
 local positionY = input.Position.Y
 local canvasPositionY = scrollFrame.CanvasPosition.Y
-connection = UserInputService.InputChanged:Connect(function(input2)
+connection = Creator.AddSignal(UserInputService.InputChanged, function(input2)
 if input2.UserInputType == Enum.UserInputType.MouseMovement or input2.UserInputType == Enum.UserInputType.Touch then
 local positionY2 = input2.Position.Y - positionY
 local absoluteCanvasSizeY = scrollFrame.AbsoluteCanvasSize.Y
@@ -3519,7 +3525,7 @@ scrollFrame.CanvasPosition = Vector2.new(scrollFrame.CanvasPosition.X, math.clam
 end
 end)
 
-connection2 = UserInputService.InputEnded:Connect(function(input2)
+connection2 = Creator.AddSignal(UserInputService.InputEnded, function(input2)
 if input2.UserInputType == input.UserInputType then
 if window.CurrentInput and window.CurrentInput ~= inputId then return end
 window.CurrentInput = nil
@@ -5003,7 +5009,7 @@ local hasMoved = false
 Tween(toggleFrame.Frame.Bar.UIScale, 0.28, { Scale = 1.5 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
 Tween(toggleFrame.Frame.Bar.Highlight.BarOverlay, 0.28, { ImageTransparency = 0.86 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
 if connection then connection:Disconnect() end
-connection = UserInputService.InputChanged:Connect(function(input)
+connection = Creator.AddSignal(UserInputService.InputChanged, function(input)
 if not config.Window.IsToggleDragging then return end
 if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
 if isDragging then return end
@@ -5021,7 +5027,7 @@ Tween(toggleFrame.Frame, 0.12, { Position = UDim2.new(0, maxValue, 0.5, 0) }, En
 end)
 
 if connection2 then connection2:Disconnect() end
-connection2 = UserInputService.InputEnded:Connect(function(input)
+connection2 = Creator.AddSignal(UserInputService.InputEnded, function(input)
 if not config.Window.IsToggleDragging then return end
 if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 config.Window.IsToggleDragging = false
@@ -5418,7 +5424,7 @@ sliderElement.Value.Default = FormatValue(self3)
 default2 = self3
 Creator.SafeCallback(sliderElement.Callback, FormatValue(self3))
 end
-connection = RunService.RenderStepped:Connect(function()
+connection = Creator.AddSignal(RunService.RenderStepped, function()
 local positionX2 = isTouch and input.Position.X or UserInputService:GetMouseLocation().X
 local clampValue2 =
 math.clamp((positionX2 - sliderElement.UIElements.SliderIcon.AbsolutePosition.X) / sliderElement.UIElements.SliderIcon.AbsoluteSize.X, 0, 1)
@@ -5433,7 +5439,7 @@ Creator.SafeCallback(sliderElement.Callback, FormatValue(self3))
 end
 end)
 
-connection2 = UserInputService.InputEnded:Connect(function(input2)
+connection2 = Creator.AddSignal(UserInputService.InputEnded, function(input2)
 if (input2.UserInputType == Enum.UserInputType.MouseButton1 or input2.UserInputType == Enum.UserInputType.Touch) and input == input2 then
 connection:Disconnect()
 connection2:Disconnect()
@@ -5828,7 +5834,7 @@ if keybindElement.CanChange then
 keybindElement.Picking = true
 keybindElement.UIElements.Keybind.Frame.Frame.TextLabel.Text = "..."
 local connection2
-connection2 = UserInputService.InputBegan:Connect(function(input)
+connection2 = Creator.AddSignal(UserInputService.InputBegan, function(input)
 local name
 if input.UserInputType == Enum.UserInputType.Keyboard then
 if table.find(blacklist, input.KeyCode) then
@@ -5843,7 +5849,7 @@ elseif input.UserInputType == Enum.UserInputType.MouseButton2 and not table.find
 name = "MouseRightButton"
 end
 if connection then connection:Disconnect() end
-connection = UserInputService.InputEnded:Connect(function(input2)
+connection = Creator.AddSignal(UserInputService.InputEnded, function(input2)
 if
 name
 and (
@@ -7575,7 +7581,7 @@ end
 local guid = window.GenerateGUID()
 table.insert(
 signals,
-UserInputService.InputChanged:Connect(function(input)
+Creator.AddSignal(UserInputService.InputChanged, function(input)
 if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
 if pickerType == "SatVib" then
 UpdateSatVib(colorpickerElement.UIElements.SatVibMap, colorpickerElement)
@@ -7623,7 +7629,7 @@ end)
 end
 table.insert(
 signals,
-UserInputService.InputEnded:Connect(function(input)
+Creator.AddSignal(UserInputService.InputEnded, function(input)
 pickerType = nil
 if window.CurrentInput and window.CurrentInput ~= guid then return end
 window.CurrentInput = nil
@@ -8421,13 +8427,15 @@ function elementData.Highlight(self2) returnedElement:Highlight() end
 
 function elementData.Destroy(self2)
 returnedElement:Destroy()
-table.remove(window.AllElements, config.GlobalIndex)
+local found = table.find(window.AllElements, elementData)
+if found then table.remove(window.AllElements, found) end
 table.remove(parentTable.Elements, config.Index)
 table.remove(parentTab.Elements, config.Index)
 parentTable:UpdateAllElementShapes(parentTable)
 end
 end
-window.AllElements[config.Index] = elementData
+if elementData.__type == "Slider" then elementData.InitialValue = elementData.Value.Default end
+table.insert(window.AllElements, elementData)
 parentTable.Elements[config.Index] = elementData
 if parentTab then parentTab.Elements[config.Index] = elementData end
 if window.NewElements then parentTable:UpdateAllElementShapes(parentTable) end
@@ -9545,6 +9553,7 @@ IsPC = false,
 Gap = 5,
 TopBarButtons = {},
 AllElements = {},
+CleanupItems = {},
 ElementConfig = {},
 PendingFlags = {},
 IsToggleDragging = false,
@@ -10478,24 +10487,83 @@ if window.OpenButtonMain and not window.Destroyed and not window.IsPC and window
 end)
 
 function WindowObject.Destroy(self2)
-task.spawn(function()
-if window.OnDestroyCallback then task.spawn(function() Creator.SafeCallback(window.OnDestroyCallback) end) end
-if window.AcrylicPaint and window.AcrylicPaint.Model then window.AcrylicPaint.Model:Destroy() end
+if window.Destroyed then return end
 window.Destroyed = true
+local runningThreads = {}
+for thread in next, Creator.Threads do
+table.insert(runningThreads, thread)
+end
+task.spawn(function()
+for _, element in next, table.clone(window.AllElements) do
+task.spawn(function()
+local isToggleOn = element.__type == "Toggle" and element.Value
+local isSliderChanged = element.__type == "Slider" and element.InitialValue ~= nil and element.Value.Default ~= element.InitialValue
+if not isToggleOn and not isSliderChanged then return end
+if element.Locked then element:Unlock() end
+if isToggleOn then
+element:Set(false)
+else
+element:Set(element.InitialValue)
+end
+end)
+end
+if window.OnDestroyCallback then task.spawn(function() Creator.SafeCallback(window.OnDestroyCallback) end) end
+for _, item in next, window.CleanupItems do
+pcall(window.RunCleanup, item)
+end
+if window.AcrylicPaint and window.AcrylicPaint.Model then window.AcrylicPaint.Model:Destroy() end
 task.wait(0.4)
+for _, thread in next, runningThreads do
+if coroutine.status(thread) == "suspended" then pcall(task.cancel, thread) end
+end
+table.clear(Creator.Threads)
+Creator.DisconnectAll()
+if Creator.AcrylicFolder then Creator.AcrylicFolder:Destroy() end
 config.WindUI.ScreenGui:Destroy()
 config.WindUI.NotificationGui:Destroy()
 config.WindUI.DropdownGui:Destroy()
 config.WindUI.TooltipGui:Destroy()
-Creator.DisconnectAll()
-return
+for _, element in next, window.AllElements do
+element.Callback = function() end
+end
+window.OnOpenCallback = nil
+window.OnCloseCallback = nil
+window.OnDestroyCallback = nil
+table.clear(window.AllElements)
+table.clear(window.CleanupItems)
 end)
 end
 
 return WindowObject
 end
 
-function window.Destroy(self) return window:Close():Destroy() end
+function window.RunCleanup(item)
+local itemType = typeof(item)
+if itemType == "thread" then
+task.cancel(item)
+elseif itemType == "RBXScriptConnection" then
+item:Disconnect()
+elseif itemType == "Instance" then
+item:Destroy()
+elseif itemType == "function" then
+task.spawn(Creator.SafeCallback, item)
+end
+end
+
+function window.AddCleanup(self, item)
+if window.Destroyed then
+pcall(window.RunCleanup, item)
+else
+table.insert(window.CleanupItems, item)
+end
+return item
+end
+
+function window.Destroy(self)
+if window.Destroyed then return end
+local closing = window:Close()
+if closing then closing:Destroy() end
+end
 
 function window.Toggle(self)
 if window.Closed then
@@ -10913,7 +10981,7 @@ local CoreGui = safeCloneref(game:GetService("CoreGui"))
 function windUI.GenerateGUID() return HttpServiceObject:GenerateGUID(false) end
 
 local guid = windUI.GenerateGUID()
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
+Modules.load("Creator").AddSignal(UserInputService.InputBegan, function(input, gameProcessed)
 task.defer(function()
 if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 if windUI.CurrentInput and windUI.CurrentInput ~= guid then return end
@@ -10922,7 +10990,7 @@ end
 end)
 end)
 
-UserInputService.InputEnded:Connect(function(input, gameProcessed)
+Modules.load("Creator").AddSignal(UserInputService.InputEnded, function(input, gameProcessed)
 if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 if windUI.CurrentInput and windUI.CurrentInput ~= guid then return end
 windUI.CurrentInput = nil
