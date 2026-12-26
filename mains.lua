@@ -745,6 +745,45 @@ function Creator.Tween(target, duration, goalProperties, style, direction, ...)
 return TweenService:Create(target, TweenInfo.new(duration, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out, ...), goalProperties)
 end
 
+function Creator.Ripple(target, input, radius)
+local screenGui = target:FindFirstAncestorWhichIsA("ScreenGui")
+if not screenGui then return end
+local size = target.AbsoluteSize
+local origin = target.AbsolutePosition - screenGui.AbsolutePosition
+local touchX = input.Position.X - target.AbsolutePosition.X
+local touchY = input.Position.Y - target.AbsolutePosition.Y
+local diameter = 2 * math.sqrt(math.max(touchX, size.X - touchX) ^ 2 + math.max(touchY, size.Y - touchY) ^ 2)
+local themeColor = Creator.GetThemeProperty("Text", Creator.Theme)
+local circle = Creator.New("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromOffset(touchX, touchY),
+Size = UDim2.fromOffset(0, 0),
+BorderSizePixel = 0,
+BackgroundColor3 = typeof(themeColor) == "Color3" and themeColor or Color3.new(1, 1, 1),
+BackgroundTransparency = 0.82,
+}, { Creator.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+local holder = Creator.New("CanvasGroup", {
+Name = "Ripple",
+Parent = screenGui,
+ZIndex = 99999,
+BorderSizePixel = 0,
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(origin.X, origin.Y),
+Size = UDim2.fromOffset(size.X, size.Y),
+}, { Creator.New("UICorner", { CornerRadius = UDim.new(0, radius or 12) }), circle })
+Creator.Tween(circle, 0.45, { Size = UDim2.fromOffset(diameter, diameter), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad):Play()
+task.delay(0.46, function() holder:Destroy() end)
+end
+
+function Creator.BindRipple(target, radius, canRipple)
+Creator.AddSignal(target.InputBegan, function(input)
+if canRipple and not canRipple() then return end
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+Creator.Ripple(target, input, radius)
+end
+end)
+end
+
 function Creator.NewRoundFrame(properties, properties2, properties3, properties4, properties5, config)
 return ShapeManager:New(properties, properties2, properties3, properties4, properties5, nil)
 end
@@ -2118,6 +2157,7 @@ TextSize = 18,
 ),
 }
 )
+Creator.BindRipple(textButton, radius)
 Creator.AddSignal(textButton.MouseEnter, function() Tween(textButton.Frame, 0.047, { ImageTransparency = 0.95 }):Play() end)
 Creator.AddSignal(textButton.MouseLeave, function() Tween(textButton.Frame, 0.047, { ImageTransparency = 1 }):Play() end)
 Creator.AddSignal(textButton.MouseButton1Click, function()
@@ -4448,6 +4488,7 @@ true
 ElementBase.UIElements.Main = roundFrame9
 ElementBase.UIElements.Locked = roundFrame
 if ElementBase.Hover then
+Creator.BindRipple(roundFrame9, ElementBase.UICorner, function() return isHovering end)
 local pressScale = New("UIScale", { Parent = roundFrame9 })
 Creator.AddSignal(roundFrame9.InputBegan, function(input)
 if isHovering and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
@@ -8523,6 +8564,7 @@ PaddingBottom = UDim.new(0, tabElement.TabPaddingY),
 },
 true
 )
+Creator.BindRipple(tabElement.UIElements.Main, tabElement.UICorner)
 tabElement.UIElements.Indicator = Creator.NewRoundFrame(
 99,
 "Squircle",
@@ -10198,6 +10240,17 @@ config2: { Name: string, Icon: string, Callback: any, LayoutOrder: number, IconT
 return window:CreateTopbarButton(config2.Name, config2.Icon, config2.Callback, config2.LayoutOrder or 0, config2.IconThemed, config2.Color, config2.IconSize)
 end
 
+for _, layer in { { 2, 0.55 }, { 5, 0.8 }, { 9, 0.92 } } do
+Creator.New("Frame", {
+Name = "Glow",
+Size = UDim2.new(1, 0, 1, 0),
+BackgroundTransparency = 1,
+Parent = window.UIElements.Main.Main,
+}, {
+Creator.New("UICorner", { CornerRadius = UDim.new(0, window.UICorner) }),
+Creator.New("UIStroke", { Thickness = layer[1], Transparency = layer[2], ThemeTag = { Color = "Primary" } }),
+})
+end
 Creator.NewRoundFrame(
 window.UICorner,
 "SquircleOutline",
