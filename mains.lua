@@ -791,7 +791,58 @@ local dragStart, startPosition
 local input
 local Creator2 = { CanDraggable = true }
 if not dragHandles or typeof(dragHandles) ~= "table" then dragHandles = { dragTarget } end
-local ghost, ghostOrigin, endPosition
+local ghost, ghostOrigin, startAbsolute, endPosition
+local function getSafeArea()
+local screenGui = dragTarget:FindFirstAncestorWhichIsA("ScreenGui")
+if not screenGui then return end
+if not Creator.SafeArea then
+local probe = Instance.new("ScreenGui")
+probe.Name = "WindUI/SafeArea"
+probe.ResetOnSpawn = false
+pcall(function() probe.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
+probe.Parent = screenGui.Parent
+Creator.SafeArea = probe
+end
+if Creator.SafeArea.AbsoluteSize.X <= 0 then return screenGui end
+return Creator.SafeArea
+end
+
+local function clampInside(x, y)
+local area = getSafeArea()
+if not area then return Vector2.new(x, y) end
+local low = area.AbsolutePosition
+local high = low + area.AbsoluteSize - dragTarget.AbsoluteSize
+return Vector2.new(math.clamp(x, math.min(low.X, high.X), math.max(low.X, high.X)), math.clamp(y, math.min(low.Y, high.Y), math.max(low.Y, high.Y)))
+end
+
+local function offsetPosition(position, move)
+return UDim2.new(position.X.Scale, position.X.Offset + move.X, position.Y.Scale, position.Y.Offset + move.Y)
+end
+
+local isWatching, isChecking = false, false
+local function keepInside()
+if isChecking then return end
+isChecking = true
+task.delay(0.35, function()
+isChecking = false
+if isDragging or not Creator2.CanDraggable or not dragTarget.Parent then return end
+local current = dragTarget.AbsolutePosition
+local move = clampInside(current.X, current.Y) - current
+if math.abs(move.X) < 1 and math.abs(move.Y) < 1 then return end
+local position = offsetPosition(dragTarget.Position, move)
+Creator.Tween(dragTarget, 0.3, { Position = position }):Play()
+if onDragChanged then onDragChanged(false, nil, position) end
+end)
+end
+
+local function watchScreen()
+if isWatching or not getSafeArea() then return end
+isWatching = true
+Creator.AddSignal(Creator.SafeArea:GetPropertyChangedSignal("AbsoluteSize"), keepInside)
+Creator.AddSignal(Creator.SafeArea:GetPropertyChangedSignal("AbsolutePosition"), keepInside)
+end
+
+task.defer(watchScreen)
 local function removeGhost()
 if not ghost then return end
 local oldGhost = ghost
@@ -807,7 +858,8 @@ end
 local function createGhost()
 local screenGui = dragTarget:FindFirstAncestorWhichIsA("ScreenGui")
 if not screenGui then return end
-ghostOrigin = dragTarget.AbsolutePosition - screenGui.AbsolutePosition
+startAbsolute = dragTarget.AbsolutePosition
+ghostOrigin = startAbsolute - screenGui.AbsolutePosition
 local color, corner
 if getGhostStyle then
 color, corner = getGhostStyle()
@@ -853,8 +905,9 @@ if math.abs(delta.X) < 6 and math.abs(delta.Y) < 6 then return end
 createGhost()
 if not ghost then return end
 end
-Creator.Tween(ghost, 0.08, { Position = UDim2.fromOffset(ghostOrigin.X + delta.X, ghostOrigin.Y + delta.Y) }):Play()
-endPosition = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+local move = clampInside(startAbsolute.X + delta.X, startAbsolute.Y + delta.Y) - startAbsolute
+Creator.Tween(ghost, 0.08, { Position = UDim2.fromOffset(ghostOrigin.X + move.X, ghostOrigin.Y + move.Y) }):Play()
+endPosition = offsetPosition(startPosition, move)
 end
 
 for _, dragHandle in pairs(dragHandles) do
@@ -868,6 +921,7 @@ input = input2
 dragController = dragHandle
 dragStart = input2.Position
 startPosition = dragTarget.Position
+watchScreen()
 if onDragChanged and typeof(onDragChanged) == "function" then onDragChanged(true, dragController) end
 end
 end)
@@ -10519,6 +10573,10 @@ end
 table.clear(Creator.Threads)
 Creator.DisconnectAll()
 if Creator.AcrylicFolder then Creator.AcrylicFolder:Destroy() end
+if Creator.SafeArea then
+Creator.SafeArea:Destroy()
+Creator.SafeArea = nil
+end
 config.WindUI.ScreenGui:Destroy()
 config.WindUI.NotificationGui:Destroy()
 config.WindUI.DropdownGui:Destroy()
