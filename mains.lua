@@ -1149,7 +1149,7 @@ function Creator.SetDraggable(canDraggable)
 Creator.CanDraggable=canDraggable
 end
 
-function Creator.Drag(dragTarget,dragHandles,onDragChanged)
+function Creator.Drag(dragTarget,dragHandles,onDragChanged,ghostCorner)
 local guid=renderSignal.GenerateGUID()
 
 local dragController
@@ -1165,20 +1165,84 @@ if not dragHandles or typeof(dragHandles)~="table"then
 dragHandles={dragTarget}
 end
 
+local ghost,ghostOrigin,endPosition
+
+local function removeGhost()
+if not ghost then
+return
+end
+local oldGhost=ghost
+ghost=nil
+Creator.Tween(oldGhost,0.2,{BackgroundTransparency=1}):Play()
+Creator.Tween(oldGhost.UIStroke,0.2,{Transparency=1}):Play()
+task.delay(0.22,function()
+oldGhost:Destroy()
+end)
+task.delay(0.15,function()
+if not ghost then
+Creator.IsGhostDragging=false
+end
+end)
+end
+
+local function createGhost()
+local screenGui=dragTarget:FindFirstAncestorWhichIsA"ScreenGui"
+if not screenGui then
+return
+end
+ghostOrigin=dragTarget.AbsolutePosition-screenGui.AbsolutePosition
+ghost=Creator.New("Frame",{
+Name="DragGhost",
+Parent=screenGui,
+ZIndex=100000,
+BorderSizePixel=0,
+BackgroundColor3=Color3.new(1,1,1),
+BackgroundTransparency=1,
+Position=UDim2.fromOffset(ghostOrigin.X,ghostOrigin.Y),
+Size=UDim2.fromOffset(dragTarget.AbsoluteSize.X,dragTarget.AbsoluteSize.Y),
+},{
+Creator.New("UICorner",{
+CornerRadius=ghostCorner or UDim.new(0,16),
+}),
+Creator.New("UIStroke",{
+Color=Color3.new(1,1,1),
+Thickness=2,
+Transparency=1,
+},{
+Creator.New("UIGradient",{
+Color=ColorSequence.new(Color3.fromHex"40c9ff",Color3.fromHex"e81cff"),
+Rotation=25,
+}),
+}),
+})
+Creator.IsGhostDragging=true
+Creator.Tween(ghost,0.15,{BackgroundTransparency=0.92}):Play()
+Creator.Tween(ghost.UIStroke,0.15,{Transparency=0}):Play()
+end
+
 local function update(input2)
 if not isDragging or not Creator2.CanDraggable then
 return
 end
 
 local delta=input2.Position-dragStart
-Creator.Tween(dragTarget,0.02,{
-Position=UDim2.new(
+if not ghost then
+if math.abs(delta.X)<6 and math.abs(delta.Y)<6 then
+return
+end
+createGhost()
+if not ghost then
+return
+end
+end
+
+ghost.Position=UDim2.fromOffset(ghostOrigin.X+delta.X,ghostOrigin.Y+delta.Y)
+endPosition=UDim2.new(
 startPosition.X.Scale,
 startPosition.X.Offset+delta.X,
 startPosition.Y.Scale,
 startPosition.Y.Offset+delta.Y
-),
-}):Play()
+)
 end
 
 for _,dragHandle in pairs(dragHandles)do
@@ -1246,14 +1310,23 @@ isDragging=false
 input=nil
 dragController=nil
 
+local finalPosition=ghost and endPosition
+if finalPosition then
+Creator.Tween(dragTarget,0.35,{Position=finalPosition},Enum.EasingStyle.Quint,Enum.EasingDirection.Out):Play()
+end
+removeGhost()
+
 if onDragChanged and typeof(onDragChanged)=="function"then
-onDragChanged(false,nil)
+onDragChanged(false,nil,finalPosition)
 end
 end
 end)
 
 function Creator2.Set(self,canDraggable)
 Creator2.CanDraggable=canDraggable
+if not canDraggable then
+removeGhost()
+end
 end
 
 return Creator2
@@ -4141,28 +4214,28 @@ return{
 Dark={
 Name="Dark",
 
-Accent=Color3.fromHex"#18181b",
-Dialog=Color3.fromHex"#1a1a1a",
+Accent=Color3.fromHex"#1c1c25",
+Dialog=Color3.fromHex"#16161d",
 Outline=Color3.fromHex"#FFFFFF",
 Text=Color3.fromHex"#FFFFFF",
-Placeholder=Color3.fromHex"#a1a1a1",
-Background=Color3.fromHex"#101010",
-Button=Color3.fromHex"#52525b",
-Icon=Color3.fromHex"#a1a1aa",
-Toggle=Color3.fromHex"#33C759",
-Slider=Color3.fromHex"#0091FF",
-Checkbox=Color3.fromHex"#0091FF",
+Placeholder=Color3.fromHex"#9a9aac",
+Background=Color3.fromHex"#0e0e13",
+Button=Color3.fromHex"#4b4b5c",
+Icon=Color3.fromHex"#a6a6b8",
+Toggle=Color3.fromHex"#22c55e",
+Slider=Color3.fromHex"#6366f1",
+Checkbox=Color3.fromHex"#6366f1",
 
 PanelBackground=Color3.fromHex"#FFFFFF",
 PanelBackgroundTransparency=0.95,
 
-SliderIcon=Color3.fromHex"#908F95",
-Primary=Color3.fromHex"#0091FF",
+SliderIcon=Color3.fromHex"#8f8fa3",
+Primary=Color3.fromHex"#6366f1",
 
 LabelBackground=Color3.fromHex"#000000",
 LabelBackgroundTransparency=0.83,
 
-ElementBackground=Color3.fromHex"#2A2A2C",
+ElementBackground=Color3.fromHex"#1d1d26",
 ElementBackgroundTransparency=0,
 },
 
@@ -5450,7 +5523,7 @@ Creator.AddSignal(frame3.TextButton.MouseLeave,function()
 Tween(frame3.TextButton,.1,{BackgroundTransparency=1}):Play()
 end)
 
-local dragController=Creator.Drag(frame2)
+local dragController=Creator.Drag(frame2,nil,nil,UDim.new(1,0))
 
 function OpenButton2.Visible(self,visible)
 frame2.Visible=visible
@@ -6076,6 +6149,19 @@ ElementBase.UIElements.Main=roundFrame9
 ElementBase.UIElements.Locked=roundFrame
 
 if ElementBase.Hover then
+local pressScale=New("UIScale",{
+Parent=roundFrame9,
+})
+Creator.AddSignal(roundFrame9.InputBegan,function(input)
+if isHovering
+and(input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch)
+then
+Tween(pressScale,0.08,{Scale=0.98}):Play()
+end
+end)
+Creator.AddSignal(roundFrame9.InputEnded,function()
+Tween(pressScale,0.18,{Scale=1},Enum.EasingStyle.Back,Enum.EasingDirection.Out):Play()
+end)
 Creator.AddSignal(roundFrame9.MouseEnter,function()
 if isHovering then
 
@@ -13630,17 +13716,18 @@ end
 local dragController=Creator.Drag(
 window.UIElements.Main,
 {window.UIElements.Main.Main.Topbar,roundFrame3.Frame},
-function(dragging,input)
+function(dragging,input,finalPosition)
 if not window.Closed then
 if dragging and input==roundFrame3.Frame then
 Tween(roundFrame3,0.1,{ImageTransparency=0.35}):Play()
 else
 Tween(roundFrame3,0.2,{ImageTransparency=0.8}):Play()
 end
-window.Position=window.UIElements.Main.Position
+window.Position=finalPosition or window.UIElements.Main.Position
 window.Dragging=dragging
 end
-end
+end,
+UDim.new(0,window.UICorner)
 )
 
 if not isVideo and window.Background and typeof(window.Background)=="table"then
@@ -13846,12 +13933,17 @@ end
 task.wait(0.06)
 window.Closed=false
 
-window.UIElements.Main.Size=UDim2.new(window.Size.X.Scale,window.Size.X.Offset,0,100)
+local smallSize=UDim2.new(
+window.Size.X.Scale,
+window.Size.X.Offset*0.92,
+window.Size.Y.Scale,
+window.Size.Y.Offset*0.92
+)
+window.UIElements.Main.Size=smallSize
 
-Tween(window.UIElements.Main,0.8,{
-
+Tween(window.UIElements.Main,0.45,{
 Size=window.Size,
-},Enum.EasingStyle.Quint,Enum.EasingDirection.Out):Play()
+},Enum.EasingStyle.Back,Enum.EasingDirection.Out):Play()
 
 if window.UIElements.BackgroundGradient then
 Tween(window.UIElements.BackgroundGradient,0.2,{
@@ -13938,9 +14030,13 @@ end
 window.CanDropdown=false
 window.Closed=true
 
-Tween(window.UIElements.Main,0.9,{
-
-Size=UDim2.new(window.Size.X.Scale,window.Size.X.Offset,0,0),
+Tween(window.UIElements.Main,0.25,{
+Size=UDim2.new(
+window.Size.X.Scale,
+window.Size.X.Offset*0.92,
+window.Size.Y.Scale,
+window.Size.Y.Offset*0.92
+),
 },Enum.EasingStyle.Quint,Enum.EasingDirection.Out):Play()
 if window.UIElements.BackgroundGradient then
 Tween(window.UIElements.BackgroundGradient,0.2,{
@@ -13982,7 +14078,7 @@ dragController:Set(false)
 window.CanResize=false
 
 task.spawn(function()
-task.wait(0.4)
+task.wait(0.25)
 
 if not window.Closed then
 return
@@ -14143,6 +14239,9 @@ Creator.AddSignal(activeCamera:GetPropertyChangedSignal"ViewportSize",ApplyAutoS
 
 if window.OpenButtonMain and window.OpenButtonMain.Button then
 Creator.AddSignal(window.OpenButtonMain.Button.TextButton.MouseButton1Click,function()
+if Creator.IsGhostDragging then
+return
+end
 
 window:Open()
 end)
